@@ -558,8 +558,8 @@
     position: relative;
     z-index: 2;
     box-shadow: 0 -12px 40px rgba(0,0,0,0.12), 0 -2px 8px rgba(0,0,0,0.07);
-    border-radius: 18px;
-    margin: 0 1.5rem;
+    border-radius: 28px;
+    margin: 0 1.5rem 3rem;
   }
 
   .about-grid {
@@ -641,8 +641,8 @@
     position: relative;
     z-index: 3;
     box-shadow: 0 -12px 40px rgba(0,0,0,0.12), 0 -2px 8px rgba(0,0,0,0.07);
-    border-radius: 18px;
-    margin: 0 1.5rem;
+    border-radius: 28px;
+    margin: 0 1.5rem 3rem;
   }
 
   .services-grid {
@@ -738,8 +738,8 @@
     position: relative;
     z-index: 5;
     box-shadow: 0 -12px 40px rgba(0,0,0,0.12), 0 -2px 8px rgba(0,0,0,0.07);
-    border-radius: 18px;
-    margin: 0 1.5rem;
+    border-radius: 28px;
+    margin: 0 1.5rem 3rem;
   }
 
   /* ── PROJECTS SPLIT ── */
@@ -961,8 +961,8 @@
     position: relative;
     z-index: 6;
     box-shadow: 0 -12px 40px rgba(0,0,0,0.12), 0 -2px 8px rgba(0,0,0,0.07);
-    border-radius: 18px;
-    margin: 0 1.5rem;
+    border-radius: 28px;
+    margin: 0 1.5rem 3rem;
   }
 
   .contact-grid {
@@ -1068,8 +1068,8 @@
     position: relative;
     z-index: 7;
     box-shadow: 0 -12px 40px rgba(0,0,0,0.08), 0 -2px 8px rgba(0,0,0,0.04);
-    border-radius: 18px 18px 0 0;
-    margin: 0 1.5rem;
+    border-radius: 28px;
+    margin: 0 1.5rem 1.5rem;
   }
 
   .footer-grid {
@@ -1178,8 +1178,8 @@
     position: relative;
     z-index: 4;
     box-shadow: 0 -12px 40px rgba(0,0,0,0.12), 0 -2px 8px rgba(0,0,0,0.07);
-    border-radius: 18px;
-    margin: 0 1.5rem;
+    border-radius: 28px;
+    margin: 0 1.5rem 3rem;
   }
   .process-steps {
     list-style: none;
@@ -1398,6 +1398,18 @@
 
 
 
+  /* ── Narrow desktop: keep the 6 menu links on one line ── */
+  .nav-links a { white-space: nowrap; }
+  @media (max-width: 1180px) {
+    nav { padding: 1.25rem 1.75rem; }
+    .nav-links { gap: 1.5rem; }
+  }
+  @media (max-width: 960px) {
+    .nav-firm-name .firm-sub { display: none; }
+    .nav-links { gap: 1.1rem; }
+    .nav-links a { letter-spacing: 0.12em; }
+  }
+
   /* ── Tablet — max-width: 1024px ── */
   @media (max-width: 1024px) {
     .strengths { grid-template-columns: 1fr 1fr; }
@@ -1454,8 +1466,8 @@
 
     /* ── Floating cards — tighter margins on mobile ── */
     #about, #services, #projects, #contact {
-      margin: 0 0.5rem !important;
-      border-radius: 12px !important;
+      margin: 0 0.6rem 1.25rem !important;
+      border-radius: 22px !important;
     }
 
     /* ── Section inner padding ── */
@@ -1541,8 +1553,8 @@
     .math-line.gold { font-size: 0.72rem; }
 
     /* ── Upgrades 2026-12-03 ── */
-    #process { margin: 0 0.5rem !important; border-radius: 12px !important; }
-    footer { margin: 0 0.5rem !important; border-radius: 12px 12px 0 0 !important; padding: 2.5rem 1.25rem 1.25rem !important; }
+    #process { margin: 0 0.6rem 1.25rem !important; border-radius: 22px !important; }
+    footer { margin: 0 0.6rem 0.75rem !important; border-radius: 22px !important; padding: 2.5rem 1.25rem 1.25rem !important; }
     .footer-grid { grid-template-columns: 1fr 1fr; gap: 2rem; }
     .footer-col--brand { grid-column: 1 / -1; }
     .footer-bottom { flex-direction: column; text-align: center; }
@@ -1593,6 +1605,100 @@
     .about-grid { gap: 1rem; }
   }
 
+
+  /* ═══════════════════════════════════════════
+     FLOATING 3D GLASS CARDS (2026-12-03)
+     Each section is a translucent "liquid glass" card floating over the live grid:
+     bright rim, top sheen, a highlight that follows the pointer, deep layered shadow,
+     and a 3D tilt as it enters / leaves the screen (set by the script at the end).
+     No backdrop blur: it would repaint the animated grid behind every frame.
+  ═══════════════════════════════════════════ */
+  .glass-card {
+    --tint: 255,255,255;
+    --mx: 30%;
+    --my: 0%;
+    isolation: isolate;
+    background:
+      linear-gradient(165deg, rgba(var(--tint),0.93) 0%, rgba(var(--tint),0.84) 55%, rgba(var(--tint),0.90) 100%) !important;
+    box-shadow:
+      inset 0 1.5px 0 rgba(255,255,255,0.95),
+      inset 0 -1px 0 rgba(0,0,0,0.05),
+      0 2px 4px rgba(17,17,16,0.05),
+      0 22px 40px -14px rgba(17,17,16,0.28),
+      0 60px 110px -34px rgba(17,17,16,0.45),
+      0 -8px 34px -12px rgba(17,17,16,0.14) !important;
+    transform-origin: 50% 0%;
+    will-change: transform;
+    backface-visibility: hidden;
+  }
+  #about.glass-card    { --tint: 249,248,246; }
+  #process.glass-card  { --tint: 249,248,246; }
+  #projects.glass-card { --tint: 240,238,235; }
+
+  /* Bright glass rim: a gradient border drawn with a mask */
+  .glass-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: linear-gradient(150deg, rgba(255,255,255,1) 0%, rgba(255,255,255,0.25) 35%, rgba(182,0,0,0.10) 70%, rgba(255,255,255,0.7) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+            mask-composite: exclude;
+    pointer-events: none;
+    z-index: 3;
+  }
+  /* Sheen across the top + soft light that follows the pointer */
+  .glass-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background:
+      radial-gradient(600px circle at var(--mx) var(--my), rgba(255,255,255,0.55), transparent 45%),
+      linear-gradient(180deg, rgba(255,255,255,0.65) 0%, rgba(255,255,255,0) 120px);
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 0.4s;
+  }
+  .glass-card > * { position: relative; z-index: 1; }
+
+  footer.glass-card {
+    --tint: 17,17,16;
+    background: linear-gradient(165deg, rgba(34,33,31,0.96) 0%, rgba(17,17,16,0.94) 100%) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.12),
+      0 18px 36px -12px rgba(17,17,16,0.35),
+      0 48px 90px -30px rgba(17,17,16,0.45) !important;
+  }
+  footer.glass-card::before {
+    background:
+      radial-gradient(600px circle at var(--mx) var(--my), rgba(255,255,255,0.07), transparent 45%),
+      linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 100px);
+  }
+  footer.glass-card::after {
+    background: linear-gradient(150deg, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.04) 40%, rgba(182,0,0,0.35) 100%);
+  }
+
+  /* Inner cards get the same glassy lift */
+  .service-card, .strength {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.9);
+  }
+  .proj-card {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 4px rgba(17,17,16,0.04), 0 16px 34px -14px rgba(17,17,16,0.28);
+  }
+  .proj-card:hover {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 6px 12px rgba(17,17,16,0.06), 0 30px 56px -18px rgba(17,17,16,0.38);
+  }
+  .services-grid, .strengths {
+    box-shadow: 0 1px 2px rgba(17,17,16,0.04), 0 14px 32px -14px rgba(17,17,16,0.25);
+  }
+  .tools-note { box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 14px 32px -14px rgba(17,17,16,0.25); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .glass-card { transform: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -1662,7 +1768,7 @@
 </div>
 
 <!-- ABOUT -->
-<section id="about">
+<section id="about" class="glass-card">
   <div class="section-inner">
     <div class="about-grid">
       <div class="about-text">
@@ -2244,7 +2350,7 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 <!-- SERVICES -->
-<section id="services">
+<section id="services" class="glass-card">
   <div class="section-inner">
     <p class="section-tag fade-up">What We Do</p>
     <h2 class="section-title fade-up">Serving <em>people</em> through structures</h2>
@@ -2344,7 +2450,7 @@ document.addEventListener('DOMContentLoaded', function() {
 </section>
 
 <!-- HOW WE WORK -->
-<section id="process">
+<section id="process" class="glass-card">
   <div class="section-inner">
     <p class="section-tag fade-up">How We Work</p>
     <h2 class="section-title fade-up">From first sketch to <em>final pour</em></h2>
@@ -2386,7 +2492,7 @@ document.addEventListener('DOMContentLoaded', function() {
 </section>
 
 <!-- PROJECTS -->
-<section id="projects">
+<section id="projects" class="glass-card">
   <div class="section-inner">
     <p class="section-tag fade-up">Selected Work</p>
     <h2 class="section-title fade-up">Designing <em>ripples</em> that inspire lasting waves</h2>
@@ -2561,305 +2667,8 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- SERVICES -->
-<section id="services">
-  <div class="section-inner">
-    <p class="section-tag fade-up">What We Do</p>
-    <h2 class="section-title fade-up">Serving <em>people</em> through structures</h2>
-    <p class="section-body fade-up">
-      We believe that access to safe structures should never be a privilege, but a right for everyone. At ACR Engineering, we ensure you receive greater value than what you paid for.
-    </p>
-
-    <div class="services-grid">
-      <div class="service-card fade-up">
-        <div class="service-num">01</div>
-        <svg class="service-icon" viewBox="0 0 36 36" fill="none">
-          <rect x="4" y="28" width="28" height="3" fill="currentColor" rx="0.5"/>
-          <rect x="7" y="12" width="3" height="16" fill="currentColor"/>
-          <rect x="26" y="12" width="3" height="16" fill="currentColor"/>
-          <path d="M5 12 L18 4 L31 12" stroke="currentColor" stroke-width="2.5" fill="none"/>
-          <rect x="14" y="18" width="8" height="10" fill="currentColor" opacity="0.4"/>
-        </svg>
-        <div class="service-title">Structural Analysis &amp; Design</div>
-        <p class="service-desc">Comprehensive structural modeling and code-compliant design for steel, concrete, and composite systems.</p>
-      </div>
-
-      <div class="service-card fade-up">
-        <div class="service-num">02</div>
-        <svg class="service-icon" viewBox="0 0 36 36" fill="none">
-          <circle cx="18" cy="18" r="13" stroke="currentColor" stroke-width="2" fill="none"/>
-          <line x1="18" y1="5" x2="18" y2="31" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="5" y1="18" x2="31" y2="18" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M10 10 Q18 16 26 10" stroke="currentColor" stroke-width="1.5" fill="none"/>
-          <path d="M10 26 Q18 20 26 26" stroke="currentColor" stroke-width="1.5" fill="none"/>
-        </svg>
-        <div class="service-title">Building Inspection &amp; Assessment</div>
-        <p class="service-desc">Condition assessment, damage evaluation, and structural capacity analysis of existing buildings affected by earthquakes or requiring renovation, retrofitting, or expansion.</p>
-      </div>
-
-      <div class="service-card fade-up">
-        <div class="service-num">03</div>
-        <svg class="service-icon" viewBox="0 0 36 36" fill="none">
-          <path d="M6 9 H17 a4 4 0 0 1 4 4 V20" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-          <rect x="4" y="6" width="3" height="6" fill="currentColor"/>
-          <path d="M21 24 C21 24 16 30 16 32.5 a5 5 0 0 0 10 0 C26 30 21 24 21 24 Z" fill="currentColor" opacity="0.35"/>
-          <path d="M21 24 C21 24 16 30 16 32.5 a5 5 0 0 0 10 0 C26 30 21 24 21 24 Z" stroke="currentColor" stroke-width="1.5" fill="none"/>
-          <line x1="26" y1="9" x2="32" y2="9" stroke="currentColor" stroke-width="1.5" opacity="0.4"/>
-        </svg>
-        <div class="service-title">Plumbing &amp; Sanitary Design</div>
-        <p class="service-desc">Water supply, drainage, venting and sanitary plans prepared and signed by a Registered Master Plumber, sized to the Revised National Plumbing Code of the Philippines.</p>
-      </div>
-
-      <div class="service-card fade-up">
-        <div class="service-num">04</div>
-        <svg class="service-icon" viewBox="0 0 36 36" fill="none">
-          <path d="M4 30 L12 8 L20 20 L26 14 L32 30" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
-          <circle cx="12" cy="8" r="2.5" fill="currentColor"/>
-          <circle cx="20" cy="20" r="2.5" fill="currentColor"/>
-          <circle cx="26" cy="14" r="2.5" fill="currentColor"/>
-          <line x1="4" y1="30" x2="32" y2="30" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
-        </svg>
-        <div class="service-title">Construction Management</div>
-        <p class="service-desc">On-site project supervision, management and quality assurance throughout all phases of construction.</p>
-      </div>
-
-      <div class="service-card fade-up">
-        <div class="service-num">05</div>
-        <svg class="service-icon" viewBox="0 0 36 36" fill="none">
-          <rect x="6" y="6" width="24" height="24" rx="1" stroke="currentColor" stroke-width="2" fill="none"/>
-          <path d="M6 14 L30 14" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M6 22 L30 22" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M14 6 L14 30" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M22 6 L22 30" stroke="currentColor" stroke-width="1.5"/>
-        </svg>
-        <div class="service-title">Structural BIM Modeling</div>
-        <p class="service-desc">Development of accurate and detailed Building Information Models (BIM) for structural and multidisciplinary projects enhancing project visualization, interdisciplinary coordination, clash detection, constructability review, and overall efficiency throughout the design and construction process.</p>
-      </div>
-
-      <div class="service-card fade-up">
-        <div class="service-num">06</div>
-        <svg class="service-icon" viewBox="0 0 36 36" fill="none">
-          <rect x="8" y="22" width="20" height="8" fill="currentColor" opacity="0.2" rx="0"/>
-          <rect x="8" y="22" width="20" height="8" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M8 22 L18 6 L28 22" stroke="currentColor" stroke-width="2.5" fill="none"/>
-          <line x1="14" y1="22" x2="14" y2="14" stroke="currentColor" stroke-width="1.5"/>
-          <line x1="22" y1="22" x2="22" y2="14" stroke="currentColor" stroke-width="1.5"/>
-        </svg>
-        <div class="service-title">Evacuation Simulation</div>
-        <p class="service-desc">Performance-based, agent-based evacuation simulation services for buildings and complex facilities, evaluating occupant movement, egress efficiency, crowd behavior, and emergency response scenarios.</p>
-      </div>
-
-      <div class="service-card service-card--wide fade-up">
-        <div class="service-wide-text">
-          <div class="service-num">07</div>
-          <div class="service-title">Other Services</div>
-          <p class="service-desc">A wide range of multidisciplinary engineering services beyond core structural design: planning, analysis, documentation and construction support. Not sure which service fits your project? Tell us about it.</p>
-        </div>
-        <a href="#contact" class="btn-ghost">Ask about your project</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- HOW WE WORK -->
-<section id="process">
-  <div class="section-inner">
-    <p class="section-tag fade-up">How We Work</p>
-    <h2 class="section-title fade-up">From first sketch to <em>final pour</em></h2>
-    <p class="section-body fade-up">A clear, four-step process so you always know where your project stands and what comes next.</p>
-
-    <ol class="process-steps">
-      <li class="process-step fade-up">
-        <span class="step-num">01</span>
-        <h3 class="step-title">Consultation &amp; Brief</h3>
-        <p class="step-desc">We listen to your goals, review the site, the architectural plans and the budget, then send an initial proposal within two business days.</p>
-      </li>
-      <li class="process-step fade-up">
-        <span class="step-num">02</span>
-        <h3 class="step-title">Analysis &amp; Design</h3>
-        <p class="step-desc">We model the structure in 3D, analyse it for gravity, wind and earthquake loads, and size every member to NSCP 2015.</p>
-      </li>
-      <li class="process-step fade-up">
-        <span class="step-num">03</span>
-        <h3 class="step-title">Review &amp; Documentation</h3>
-        <p class="step-desc">Designs are peer-reviewed, then issued as signed and sealed plans, calculation reports and specifications ready for permit.</p>
-      </li>
-      <li class="process-step fade-up">
-        <span class="step-num">04</span>
-        <h3 class="step-title">Construction Support</h3>
-        <p class="step-desc">We answer site questions, review changes and inspect key stages so the building is built the way it was designed.</p>
-      </li>
-    </ol>
-
-    <div class="tools-note fade-up">
-      <div class="tools-badge" aria-hidden="true">
-        <svg viewBox="0 0 36 36" fill="none"><rect x="5" y="7" width="26" height="18" rx="1.5" stroke="currentColor" stroke-width="2"/><path d="M12 31 H24 M18 25 V31" stroke="currentColor" stroke-width="2"/><path d="M10 20 L15 14 L19 17 L26 11" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-      </div>
-      <div class="tools-text">
-        <p class="tools-kicker">Our tools</p>
-        <p class="tools-body">Alongside industry-standard software such as ETABS and STAAD.Pro, we design with <strong>Struxion</strong>, our own in-house engineering software: <strong>Struxion Pro</strong> for reinforced concrete and steel buildings and <strong>Struxion GeoFND</strong> for foundations and soils. It checks every member against NSCP 2015 and ACI 318 and produces clause-referenced calculation sheets, so designs are faster to produce and easier to verify.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- PROJECTS -->
-<section id="projects">
-  <div class="section-inner">
-    <p class="section-tag fade-up">Selected Work</p>
-    <h2 class="section-title fade-up">Designing <em>ripples</em> that inspire lasting waves</h2>
-    <p class="section-body fade-up">Every structure we design carries a purpose — built for the people, communities, and futures we are proud to serve. Select a project to see the details.</p>
-
-    <div class="proj-grid" id="proj-grid"></div>
-
-    <p class="proj-social-note fade-up">
-      ACR Engineering handles a wide variety of projects. To see more of our work, follow us on
-      <a href="https://www.facebook.com/acrengineering10" target="_blank" rel="noopener">Facebook</a> and
-      <a href="https://www.instagram.com/acrengineering/" target="_blank" rel="noopener">Instagram</a>.
-    </p>
-  </div>
-</section>
-
-<!-- Project detail dialog -->
-<dialog id="proj-dialog" class="proj-dialog" aria-labelledby="pd-name">
-  <button class="pd-close" id="pd-close" aria-label="Close project details">&times;</button>
-  <div class="pd-img"><img id="pd-photo" src="" alt=""></div>
-  <div class="pd-body">
-    <div class="proj-hi-type" id="pd-type"></div>
-    <h3 class="proj-hi-name" id="pd-name"></h3>
-    <p class="proj-hi-desc" id="pd-desc"></p>
-    <div class="proj-hi-tags" id="pd-tags"></div>
-    <div class="pd-nav">
-      <button class="proj-sm-btn" id="pd-prev">&larr; Previous</button>
-      <span class="proj-sm-lbl" id="pd-count"></span>
-      <button class="proj-sm-btn" id="pd-next">Next &rarr;</button>
-    </div>
-  </div>
-</dialog>
-
-
-<script>
-(function(){
-  var projects = [
-    {type:'Government Building · Ongoing', name:'5 Storey Building with Roof Deck',
-     desc:'Started in 2022, this building has a total floor area of approximately 4,000+ sq.m. It uses a Reinforced Concrete Special Moment Resisting Frame supported by a Mat Foundation.',
-     tags:['Reinforced Concrete Frame','SMRF','Mat Foundation','Sta. Barbara, Iloilo'],
-     img:'images/proj-1-sta-barbara.webp'},
-    {type:'Residential Building · Ongoing', name:'2 Storey High-end Residence',
-     desc:'A high-end 2-storey residential building in Oton, Iloilo, designed by Ar. Gil Hechanova III of GH3+Architects. Commenced in 2025, the project features a refined modern facade with approximately 300+ sq.m. of total floor area.',
-     tags:['Reinforced Concrete Frame','SMRF','Isolated Footing','Oton, Iloilo'],
-     img:'images/proj-2-oton-residence.webp' },
-    {type:'Residential Building · Ongoing', name:'2 Storey Residential Building',
-     desc:'Commenced in the first quarter of 2026, ACR Engineering provided full structural analysis and detailed structural plan drafting for this contemporary 2-storey residence in Oton, Iloilo — delivering precise, code-compliant design drawings that ensure structural integrity from foundation to roof.',
-     tags:['Reinforced Concrete Frame','SMRF','Isolated Footing','Oton, Iloilo'],
-     img:'images/proj-3-oton-residential.webp' },
-    {type:'Institutional / Healthcare · Ongoing', name:'Dialysis Center',
-     desc:'Commenced in the second quarter of 2026, ACR Engineering provided comprehensive design services for this modern single-storey dialysis facility in Ajuy, Iloilo — covering architectural layout, structural engineering, and plumbing plans. The result is a clean, functional healthcare environment built for durability, accessibility, and patient comfort.',
-     tags:['Reinforced Concrete Frame','SMRF','Isolated Footing','Ajuy, Iloilo'],
-     img:'images/proj-4-dialysis-center.webp' },
-    {type:'Educational Institution · Ongoing', name:'Multi-Purpose GYM',
-     desc:'A community-driven 6.7m × 16m covered multi-purpose gymnasium initiated by the School Parent-Teacher Association of President Manuel A. Roxas Memorial Integrated School in Roxas City. ACR Engineering designed the steel truss roof structure, delivering a durable, long-span covered court that provides students a safe and functional space for sports and school activities.',
-     tags:['Steel Frame Truss','Long-Span Roof','Covered Court','Roxas City, Capiz'],
-     img:'images/proj-5-roxas-gym.webp' },
-  ];
-
-  window.selectProject = function(idx, el) {
-    document.querySelectorAll('.proj-row').forEach(function(r){ r.classList.remove('active'); });
-    el.classList.add('active');
-    var p = projects[idx];
-    document.getElementById('hi-type').textContent = p.type;
-    document.getElementById('hi-name').textContent = p.name;
-    document.getElementById('hi-desc').textContent = p.desc;
-    var tc = document.getElementById('hi-tags');
-    tc.innerHTML = p.tags.map(function(t){ return '<span class="proj-hi-tag">'+t+'</span>'; }).join('');
-    var imgEl = document.getElementById('proj-hi-photo');
-    if (imgEl && p.img) {
-      imgEl.src = p.img;
-      imgEl.style.display = 'block';
-    } else if (imgEl) {
-      imgEl.style.display = 'none';
-    }
-  };
-
-  var projExpanded = false;
-  window.toggleProjMore = function() {
-    var rows = document.querySelectorAll('.proj-row');
-    var btn  = document.getElementById('proj-sm-btn');
-    var lbl  = document.getElementById('proj-sm-lbl');
-    projExpanded = !projExpanded;
-    rows.forEach(function(r, i){ if(i >= 3) r.classList.toggle('proj-hidden', !projExpanded); });
-    btn.textContent = projExpanded ? 'Show Fewer' : 'Show More Projects';
-    lbl.textContent = projExpanded ? 'Showing all 5' : 'Showing 3 of 5';
-    document.getElementById('proj-social-note').style.display = projExpanded ? 'block' : 'none';
-  };
-})();
-
-// ── Hamburger Menu ──
-document.addEventListener('DOMContentLoaded', function() {
-  var btn     = document.getElementById('hamburger');
-  var menu    = document.getElementById('mobile-menu');
-  var overlay = document.getElementById('menu-overlay');
-  var isOpen  = false;
-  var isAnimating = false;
-
-  if (!btn || !menu || !overlay) return;
-
-  // Set initial styles
-  menu.style.cssText = 'display:none; position:fixed; top:0; right:-110%; width:75%; max-width:300px; height:100%; background:#ffffff; z-index:99999; flex-direction:column; padding:5rem 2rem 2rem; overflow-y:auto; box-shadow:-8px 0 32px rgba(0,0,0,0.18); transition:right 0.35s cubic-bezier(0.25,0.46,0.45,0.94);';
-
-  function openMenu() {
-    if (isAnimating) return;
-    isAnimating = true;
-    isOpen = true;
-    menu.style.display = 'flex';
-    overlay.style.cssText = 'display:block; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:99998;';
-    btn.classList.add('open');
-    document.body.style.overflow = 'hidden';
-    // Trigger transition after display is set
-    requestAnimationFrame(function() {
-      requestAnimationFrame(function() {
-        menu.style.right = '0';
-        isAnimating = false;
-      });
-    });
-  }
-
-  window.closeMenu = function() {
-    if (isAnimating || !isOpen) return;
-    isAnimating = true;
-    isOpen = false;
-    menu.style.right = '-110%';
-    overlay.style.display = 'none';
-    btn.classList.remove('open');
-    document.body.style.overflow = '';
-    setTimeout(function() {
-      menu.style.display = 'none';
-      isAnimating = false;
-    }, 380);
-  };
-
-  btn.addEventListener('click', function(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (isOpen) { closeMenu(); } else { openMenu(); }
-  });
-
-  overlay.addEventListener('click', function(e) {
-    e.stopPropagation();
-    closeMenu();
-  });
-
-  // Close when a menu link is tapped
-  document.querySelectorAll('.mobile-menu a').forEach(function(a) {
-    a.addEventListener('click', function() {
-      closeMenu();
-    });
-  });
-});
-</script>
-
 <!-- CONTACT -->
-<section id="contact">
+<section id="contact" class="glass-card">
   <div class="section-inner">
     <div class="contact-grid">
       <div style="display:flex;flex-direction:column;">
@@ -3000,7 +2809,7 @@ document.addEventListener('DOMContentLoaded', function() {
 </section>
 
 <!-- FOOTER -->
-<footer>
+<footer class="glass-card">
   <div class="footer-grid">
     <div class="footer-col footer-col--brand">
       <div class="footer-brand">
@@ -3333,6 +3142,57 @@ if (heroEl) {
   heroObserver.observe(heroEl);
 }
 
+
+// ─── FLOATING 3D GLASS CARDS ───
+// Each section tilts back as it rises in from the bottom, lies flat while you read it,
+// and tips away as it leaves the top, like a card lifted off a stack.
+(function() {
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.glass-card'));
+  if (!cards.length) return;
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var ticking = false;
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function ease(x) { return 1 - Math.pow(1 - x, 3); }
+  function update() {
+    ticking = false;
+    var vh = window.innerHeight;
+    var small = window.innerWidth <= 768;
+    var tiltIn = small ? 7 : 13, tiltOut = small ? 4 : 8;
+    cards.forEach(function(c) {
+      var r = c.getBoundingClientRect();
+      if (r.bottom < -100 || r.top > vh + 100) return;   // off screen: leave as is
+      var inP  = ease(clamp((vh - r.top) / (vh * 0.75), 0, 1));        // 0 entering → 1 settled
+      var outP = clamp((vh * 0.35 - r.bottom) / (vh * 0.35), 0, 1);    // 0 → 1 as it leaves the top
+      var rot, scale, ty, origin;
+      if (outP > 0) {
+        rot = -tiltOut * outP; scale = 1 - 0.05 * outP; ty = 0; origin = '50% 100%';
+      } else {
+        rot = tiltIn * (1 - inP); scale = 0.93 + 0.07 * inP; ty = 40 * (1 - inP); origin = '50% 0%';
+      }
+      c.style.transformOrigin = origin;
+      c.style.transform = 'perspective(1600px) translateY(' + ty.toFixed(1) + 'px) rotateX(' + rot.toFixed(2) + 'deg) scale(' + scale.toFixed(4) + ')';
+    });
+  }
+  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(update); } }
+  if (!reduce) {
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
+  }
+  // Light that follows the pointer across the glass (mouse / pen only)
+  cards.forEach(function(c) {
+    c.addEventListener('pointermove', function(e) {
+      if (e.pointerType === 'touch') return;
+      var r = c.getBoundingClientRect();
+      c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+    c.addEventListener('pointerleave', function() {
+      c.style.setProperty('--mx', '30%');
+      c.style.setProperty('--my', '0%');
+    });
+  });
+})();
 </script>
 </body>
 </html>
