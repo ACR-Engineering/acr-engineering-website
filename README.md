@@ -1,60 +1,47 @@
 # ACR Engineering — Official Website
 
-**Live Site:** https://[your-username].github.io/acr-engineering/
+**Live site:** https://acrengineeringph.com
 
-## 📁 File Structure
+Single-page website for ACR Engineering, a structural engineering and design firm in Iloilo City, Philippines. Hosted on GitHub Pages from the `main` branch (root folder) with a custom domain.
+
+## 📁 File structure
 
 ```
-acr-engineering/
-├── index.html       ← Main website (single-page, all assets embedded)
-└── README.md        ← This file
+acr-engineering-website/
+├── index.html            ← The whole site (HTML, CSS and JavaScript in one file)
+├── images/               ← Logo, project photos (WebP) and the social share image
+│   ├── logo.webp
+│   ├── og-cover.jpg      ← Preview image for Facebook / Messenger / LinkedIn links
+│   ├── proj-*.webp       ← Full-size project photos
+│   └── proj-*-800.webp   ← Smaller versions for the project gallery
+├── favicon.png           ← Browser tab icon
+├── apple-touch-icon.png  ← iPhone / iPad home-screen icon
+├── robots.txt            ← Tells search engines they may index the site
+├── sitemap.xml           ← Page list for Google Search Console
+├── CNAME                 ← Custom domain: acrengineeringph.com
+└── README.md             ← This file
 ```
 
-## 🚀 How to Deploy on GitHub Pages
+## 🔧 Updating the website
+1. Edit the files locally (or on GitHub).
+2. Commit the change.
+3. Push to `main`. GitHub Pages redeploys automatically within 1–2 minutes.
 
-### Step 1 — Create a GitHub Repository
-1. Go to [github.com](https://github.com) and sign in
-2. Click the **+** icon → **New repository**
-3. Name it `acr-engineering` (or any name you prefer)
-4. Set visibility to **Public**
-5. Click **Create repository**
+> The repository is **public**: everything committed here can be seen by anyone.
 
-### Step 2 — Upload the Files
-1. On your new repository page, click **Add file** → **Upload files**
-2. Drag and drop `index.html` and `README.md` into the upload area
-3. Scroll down, add a commit message like `Initial website upload`
-4. Click **Commit changes**
+### Adding a project
+1. Save a landscape photo (about 1600 px wide) as `images/proj-6-<name>.webp`, plus an 800 px version as `images/proj-6-<name>-800.webp`.
+2. In `index.html`, add an entry to the `projects` list in the Projects script (type, name, location, year/status, description, tags, image paths).
 
-### Step 3 — Enable GitHub Pages
-1. Go to your repository → **Settings** tab
-2. Scroll down to **Pages** (in the left sidebar)
-3. Under **Source**, select **Deploy from a branch**
-4. Set Branch to **main** and folder to **/ (root)**
-5. Click **Save**
+## ✉️ Contact form
+The contact form is powered by **Formspree** (form ID `xnjrvkdr`). Submissions are sent to `acr.engineering10@gmail.com`.
 
-### Step 4 — Access Your Live Site
-- Wait 1–2 minutes for GitHub to build the site
-- Your site will be live at: `https://[your-username].github.io/acr-engineering/`
-- GitHub will show a green banner with the live URL in the Pages settings
+## 🔎 Search engines
+- Page title, description, Open Graph / Twitter preview tags and LocalBusiness structured data are in the `<head>` of `index.html`.
+- To appear in Google faster, add the site in [Google Search Console](https://search.google.com/search-console) and submit `https://acrengineeringph.com/sitemap.xml`.
 
-## ✉️ Contact Form
-The contact form is powered by **Formspree** (ID: `xnjrvkdr`).
-- Submissions are sent directly to `acr.engineering10@gmail.com`
-- Make sure to confirm the Formspree verification email if not done yet
-
-## 🔧 Updating the Website
-To update the site after changes:
-1. Go to your repository on GitHub
-2. Click on `index.html`
-3. Click the **pencil icon** (Edit) or upload a new version via **Add file → Upload files**
-4. Commit the changes — GitHub Pages will automatically redeploy within 1–2 minutes
-
-## 📱 Browser Support
-Tested and optimized for:
-- Chrome / Edge (latest)
-- Safari (latest)
-- Firefox (latest)
-- Mobile browsers (iOS Safari, Chrome Android)
+## 📱 Browser support
+Chrome / Edge, Safari, Firefox (latest) and mobile browsers (iOS Safari, Chrome Android).
 
 ---
-*Built with HTML, CSS, and JavaScript · © 2026 ACR Engineering · All rights reserved*
+*Built with HTML, CSS and JavaScript · © ACR Engineering · All rights reserved*
