@@ -1853,7 +1853,7 @@
             letter-spacing:0.22em; text-transform:uppercase;
             color:rgba(182,0,0,0.75); pointer-events:none; white-space:nowrap;
             transition: opacity 0.6s; text-align:right;
-          ">3D Structural Frame</div>
+          ">3D Structural Model</div>
         </div>
 
       </div>
@@ -1887,462 +1887,365 @@
 
 <script>
 (function () {
+  /* ═══════════════════════════════════════════════════════════════
+     3D STRUCTURAL MODEL WITH STRESS CONTOURS (v2.3, 2026-12-03)
+     A small 3D renderer on a 2D canvas: solid rectangular columns, beams,
+     slabs and footings of a 6-storey, 3 × 2-bay RC frame, lit from the
+     upper left, drawn back to front. The loop:
+       build storey by storey → concrete model with gravity loads →
+       stress contours fade in (with an exaggerated sway / deformed shape) → back.
+     Stress values are illustrative (shapes of real axial / moment diagrams),
+     not results of an analysis.
+  ═══════════════════════════════════════════════════════════════ */
   const canvas = document.getElementById('fem-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const label = document.getElementById('fem-phase-label');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ═══════════════════════════════════════════
-     BUILDING GEOMETRY  (3-bay × 2-bay × 6-storey)
-  ═══════════════════════════════════════════ */
-  const BAYS_X = 3, BAYS_Z = 2, FLOORS = 6;
+  /* ── Geometry (metres) ── */
+  const BX = 3, BZ = 2, FL = 6;          // bays in x, bays in z, storeys
+  const SX = 6.0, SZ = 5.0, SH = 3.2;    // bay sizes and storey height
+  const LX = BX * SX, LZ = BZ * SZ, HT = FL * SH;
+  const COL = 0.25;                       // column half-size (0.50 × 0.50 m)
+  const BW = 0.15, BD = 0.275;            // beam half-width / half-depth (0.30 × 0.55 m)
+  const SLAB = 0.15;                      // slab thickness
+  const FT = 0.9, FTH = 0.6;              // footing half-size (1.8 m), thickness
+  const CEN = [LX / 2, HT * 0.46, LZ / 2];
 
-  // Grid normalised 0-1 in building space
-  const gxs = [0, 0.33, 0.67, 1.0];   // 4 cols
-  const gzs = [0, 0.5, 1.0];           // 3 rows (depth)
-  const gys = [0, 0.165, 0.33, 0.495, 0.66, 0.825, 1.0]; // 7 floor levels bottom→top
-
-  /* ─ Isometric projection ─ */
-  let W, H;
-  const ISO = { ax: 0.82, ay: 0.42, bx: -0.82, by: 0.42, scale: 1 };
-
+  /* ── Canvas size (sharp on high-DPI screens) ── */
+  let W = 420, H = 420, DPR = 1;
   function resize() {
-    const rect = canvas.parentElement.getBoundingClientRect();
-    W = canvas.width  = rect.width  || 420;
-    H = canvas.height = rect.height || 400;
+    const r = canvas.parentElement.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width || 420; H = r.height || 420;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   }
   resize();
   window.addEventListener('resize', resize);
 
-  // Building bounding box in screen space — centred
-  function worldToScreen(wx, wy, wz) {
-    // wx,wy,wz all 0-1; wy is vertical (0=ground,1=roof)
-    const bw = W * 0.50, bd = W * 0.22, bh = H * 0.60;
-    // iso offset
-    const sx = W * 0.50
-      + wx * bw * ISO.ax
-      + wz * bd * ISO.bx;
-    const sy = H * 0.68
-      - wy * bh
-      + wx * bw * ISO.ay
-      + wz * bd * ISO.by;
-    return [sx, sy];
+  /* ── Camera ── */
+  let yaw = -0.62, pitch = 0.42, yawT = 0, pitchT = 0;
+  let cy, sy, cp, sp, SCALE;
+  const DIST = 75;
+  function setCamera(t) {
+    const swing = reduceMotion ? 0 : 0.32 * Math.sin(t * 0.22);
+    const y = yaw + swing + yawT, p = pitch + pitchT;
+    cy = Math.cos(y); sy = Math.sin(y); cp = Math.cos(p); sp = Math.sin(p);
+    SCALE = Math.min(W, H) / 29.5;
+  }
+  function view(x, y, z) {               // world → view space
+    x -= CEN[0]; y -= CEN[1]; z -= CEN[2];
+    const x1 = cy * x + sy * z, z1 = -sy * x + cy * z;
+    return [x1, cp * y + sp * z1, -sp * y + cp * z1];
+  }
+  function dir(x, y, z) {                 // rotate a direction only
+    const x1 = cy * x + sy * z, z1 = -sy * x + cy * z;
+    return [x1, cp * y + sp * z1, -sp * y + cp * z1];
+  }
+  function proj(v) {
+    const k = DIST / (DIST + v[2]) * SCALE;
+    return [W * 0.5 + v[0] * k, H * 0.55 - v[1] * k];
   }
 
-  /* ─ Node list ─ */
-  const nodes = [];
-  for (let iy = 0; iy <= FLOORS; iy++)
-    for (let iz = 0; iz <= BAYS_Z; iz++)
-      for (let ix = 0; ix <= BAYS_X; ix++)
-        nodes.push({ ix, iy, iz });
+  /* ── Small vector helpers ── */
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
-  function nIdx(ix, iy, iz) {
-    return iy*(BAYS_Z+1)*(BAYS_X+1) + iz*(BAYS_X+1) + ix;
+  /* ── Colours ── */
+  const CONCRETE = [200, 196, 188], FOOTING = [176, 171, 162], SLABC = [222, 218, 210];
+  const STOPS = [[0.00, [44, 95, 188]], [0.20, [30, 165, 210]], [0.40, [50, 200, 120]],
+                 [0.58, [190, 220, 30]], [0.76, [235, 135, 0]], [1.00, [182, 0, 0]]];
+  function stressRGB(t) {
+    t = clamp(t, 0, 1);
+    for (let i = 0; i < STOPS.length - 1; i++) {
+      const a = STOPS[i], b = STOPS[i + 1];
+      if (t <= b[0]) {
+        const u = (t - a[0]) / (b[0] - a[0]);
+        return [a[1][0] + u * (b[1][0] - a[1][0]), a[1][1] + u * (b[1][1] - a[1][1]), a[1][2] + u * (b[1][2] - a[1][2])];
+      }
+    }
+    return STOPS[STOPS.length - 1][1];
   }
-  function nPos(ix, iy, iz) {
-    return worldToScreen(gxs[ix], gys[iy], gzs[iz]);
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function rgba(c, k, a) { return 'rgba(' + (c[0] * k | 0) + ',' + (c[1] * k | 0) + ',' + (c[2] * k | 0) + ',' + a + ')'; }
+
+  // Light fixed relative to the viewer: upper left, slightly in front
+  const LIGHT = norm([-0.55, 0.75, -0.45]);
+  function shadeK(n) { return 0.62 + 0.48 * Math.max(0, dot(n, LIGHT)) - 0.08 * Math.max(0, -n[1]); }
+
+  /* ── Illustrative stress fields (0 low → 1 high) ── */
+  function trib(ix, iz) { return ((ix === 0 || ix === BX) ? 0.5 : 1) * ((iz === 0 || iz === BZ) ? 0.5 : 1); }
+  // Column: axial grows with floors above × tributary area; sway moment peaks at both ends
+  function colStress(ix, iz, iy) {
+    const axial = trib(ix, iz) * (FL - iy) / FL;
+    return t => {
+      const hf = 1 - (iy + t) / FL;                       // 1 at the base, 0 at the roof
+      return 0.10 + 0.48 * axial + 0.22 * hf + 0.20 * hf * Math.abs(1 - 2 * t);
+    };
+  }
+  // Beam: fixed-end moment shape (hogging at supports, sagging at mid-span), larger at lower floors
+  function beamStress(level, interior) {
+    const hf = 1 - level / FL;
+    const f = 0.24 + 0.46 * hf + (interior ? 0.08 : 0);
+    return t => 0.10 + 0.12 * hf + f * Math.abs(6 * t * (1 - t) - 1);
   }
 
-  /* ─ Base stress seed (realistic: high at base, low at top) ─
-     Each node gets a stress value 0-1.
-     Column base connections are hottest.                      */
-  const SEED = [0.13,0.67,0.42,0.88,0.21,0.55,0.34,0.79,
-                0.11,0.63,0.48,0.92,0.27,0.58,0.37,0.82,
-                0.18,0.71,0.44,0.86,0.24,0.53,0.39,0.77];
-
-  function nodeStress(ix, iy, iz) {
-    // Base: inversely proportional to floor (lower = higher)
-    const heightFactor = 1 - gys[iy];          // 1 at ground, 0 at roof
-    const bias = heightFactor * heightFactor;   // quadratic curve
-    // Randomise ±0.12 using seed
-    const sIdx = (ix*7 + iz*13 + iy*3) % SEED.length;
-    const rand = (SEED[sIdx] - 0.5) * 0.18;
-    // Columns at corners are slightly higher
-    const cornerBoost = (ix===0||ix===BAYS_X) && (iz===0||iz===BAYS_Z) ? 0.06 : 0;
-    return Math.min(1, Math.max(0, bias * 0.88 + 0.06 + rand + cornerBoost));
+  /* ── Build the list of solids ── */
+  // Each solid: from p0 to p1 (world), half sizes, which axis is "up" for the section
+  const solids = [];
+  for (let iz = 0; iz <= BZ; iz++) for (let ix = 0; ix <= BX; ix++) {
+    solids.push({ kind: 'foot', ix, iz, stage: 0, base: FOOTING, s: () => 0.15 + 0.7 * trib(ix, iz) });
+    for (let iy = 0; iy < FL; iy++)
+      solids.push({ kind: 'col', ix, iz, iy, stage: iy + 1, base: CONCRETE, s: colStress(ix, iz, iy) });
+  }
+  for (let lv = 1; lv <= FL; lv++) {
+    for (let iz = 0; iz <= BZ; iz++) for (let ix = 0; ix < BX; ix++)
+      solids.push({ kind: 'bx', ix, iz, lv, stage: lv + 0.45, base: CONCRETE, s: beamStress(lv, iz > 0 && iz < BZ) });
+    for (let iz = 0; iz < BZ; iz++) for (let ix = 0; ix <= BX; ix++)
+      solids.push({ kind: 'bz', ix, iz, lv, stage: lv + 0.6, base: CONCRETE, s: beamStress(lv, ix > 0 && ix < BX) });
+    for (let iz = 0; iz < BZ; iz++) for (let ix = 0; ix < BX; ix++)
+      solids.push({ kind: 'slab', ix, iz, lv, stage: lv + 0.8, base: SLABC, s: () => 0.18 + 0.34 * (1 - lv / FL) + 0.04 * ((ix + iz) % 2) });
   }
 
-  /* ─ Member stress = average of its two end nodes ─ */
-  function memberStress(ix0,iy0,iz0, ix1,iy1,iz1) {
-    return (nodeStress(ix0,iy0,iz0) + nodeStress(ix1,iy1,iz1)) * 0.5;
-  }
+  /* ── Deformed shape: lateral sway grows with height ── */
+  let swayAmp = 0, curBlend = 0;
+  function dx(y) { return swayAmp * Math.pow(clamp(y / HT, 0, 1), 1.25); }
+  function P(x, y, z) { return [x + dx(y), y, z]; }
 
-  /* ─ Stress → colour (blue→cyan→green→yellow→orange→red) ─ */
-  function stressColor(t, alpha) {
-    const stops = [
-      [0.00, [44, 95,188]],
-      [0.20, [30,165,210]],
-      [0.40, [50,200,120]],
-      [0.58, [180,220, 20]],
-      [0.75, [230,130,  0]],
-      [1.00, [182,  0,  0]],
+  /* Box between two points: e1 / e2 are the section axes (world) */
+  function boxFaces(p0, p1, h1, h2, upHint, out, solid, alpha) {
+    const a = norm(sub(p1, p0));
+    let e1 = cross(a, upHint);
+    if (Math.hypot(e1[0], e1[1], e1[2]) < 1e-6) e1 = [1, 0, 0];
+    e1 = norm(e1);
+    const e2 = norm(cross(e1, a));
+    const c = (p, s1, s2) => add(add(p, mul(e1, s1 * h1)), mul(e2, s2 * h2));
+    const q = [c(p0, -1, -1), c(p0, 1, -1), c(p0, 1, 1), c(p0, -1, 1),
+               c(p1, -1, -1), c(p1, 1, -1), c(p1, 1, 1), c(p1, -1, 1)];
+    // side faces run along the member (gradient from end 0 to end 1), caps do not
+    const F = [
+      [[0, 1, 5, 4], mul(e2, -1), true], [[1, 2, 6, 5], e1, true],
+      [[2, 3, 7, 6], e2, true],          [[3, 0, 4, 7], mul(e1, -1), true],
+      [[0, 3, 2, 1], mul(a, -1), false], [[4, 5, 6, 7], a, false]
     ];
-    let lo = stops[0], hi = stops[stops.length-1];
-    for (let i = 0; i < stops.length-1; i++) {
-      if (t >= stops[i][0] && t <= stops[i+1][0]) { lo=stops[i]; hi=stops[i+1]; break; }
+    const vq = q.map(p => view(p[0], p[1], p[2]));
+    for (const [idx, nW, along] of F) {
+      const n = dir(nW[0], nW[1], nW[2]);
+      const v0 = vq[idx[0]], v1 = vq[idx[1]], v2 = vq[idx[2]], v3 = vq[idx[3]];
+      const cx = (v0[0] + v1[0] + v2[0] + v3[0]) / 4, cyv = (v0[1] + v1[1] + v2[1] + v3[1]) / 4, cz = (v0[2] + v1[2] + v2[2] + v3[2]) / 4;
+      if (dot(n, [cx, cyv, cz + DIST]) >= 0) continue;          // facing away
+      out.push({ pts: [v0, v1, v2, v3].map(proj), depth: cz, n, along, solid, alpha,
+                 capT: along ? 0 : (dot(nW, a) > 0 ? 1 : 0) });
     }
-    const u = Math.min(1,(t - lo[0]) / (hi[0] - lo[0] + 1e-9));
-    const r = lo[1][0] + u*(hi[1][0]-lo[1][0]);
-    const g = lo[1][1] + u*(hi[1][1]-lo[1][1]);
-    const b = lo[1][2] + u*(hi[1][2]-lo[1][2]);
-    const a = alpha !== undefined ? alpha : 1;
-    return `rgba(${r|0},${g|0},${b|0},${a})`;
   }
 
-  /* ═══════════════════════════════════════════
-     3-D MEMBER DRAWING HELPERS
-  ═══════════════════════════════════════════ */
-  const COL_W = 7;   // half-width of column face (px, scaled)
-  const BM_H  = 5;   // beam section half-height
-
-  function scaledCW() { return COL_W * (W / 420); }
-  function scaledBH() { return BM_H  * (W / 420); }
-
-  // Perpendicular offset for section thickness in iso space
-  // "right" = +x direction in iso
-  const ISO_RX = ISO.ax, ISO_RY = ISO.ay;
-  // "depth" = +z direction in iso
-  const ISO_DX = ISO.bx, ISO_DY = ISO.by;
-
-  /* Draw a thick 3-D column segment with mesh + stress colour */
-  function drawColumn(ix, iy0, iy1, blend) {
-    const cw = scaledCW();
-    const [bx, by] = nPos(ix, iy0, 0); // placeholder – we iterate over iz
-    // drawn per iz row for sorting
+  function solidFaces(sd, g, out) {
+    const f = clamp(g - sd.stage, 0, 1);           // build progress of this solid
+    if (f <= 0) return;
+    const X = ix => ix * SX, Z = iz => iz * SZ, Y = iy => iy * SH;
+    if (sd.kind === 'foot') {
+      const x = X(sd.ix), z = Z(sd.iz);
+      boxFaces(P(x, -FTH, z), P(x, -FTH + FTH * f, z), FT, FT, [0, 0, 1], out, sd, 1);
+    } else if (sd.kind === 'col') {
+      const x = X(sd.ix), z = Z(sd.iz), y0 = Y(sd.iy), y1 = Y(sd.iy + 1);
+      const p0 = P(x, y0, z), p1f = P(x, y1, z);
+      boxFaces(p0, add(p0, mul(sub(p1f, p0), f)), COL, COL, [0, 0, 1], out, sd, 1);
+    } else if (sd.kind === 'bx' || sd.kind === 'bz') {
+      const y = Y(sd.lv) - BD;
+      const x0 = X(sd.ix) + (sd.kind === 'bx' ? COL : 0), z0 = Z(sd.iz) + (sd.kind === 'bz' ? COL : 0);
+      const x1 = sd.kind === 'bx' ? X(sd.ix + 1) - COL : x0, z1 = sd.kind === 'bz' ? Z(sd.iz + 1) - COL : z0;
+      const p0 = P(x0, y, z0), p1f = P(x1, y, z1);
+      boxFaces(p0, add(p0, mul(sub(p1f, p0), f)), BW, BD, [0, 1, 0], out, sd, 1);
+    } else if (sd.kind === 'slab') {
+      const y = Y(sd.lv) - SLAB / 2;
+      const x0 = X(sd.ix) + BW, x1 = X(sd.ix + 1) - BW, zc = Z(sd.iz) + SZ / 2;
+      boxFaces(P(x0, y, zc), P(x1, y, zc), (SZ / 2 - BW), SLAB / 2, [0, 1, 0], out, sd, (0.40 - 0.14 * curBlend) * f);
+    }
   }
 
-  /* Draw a thick 3D column with mesh grid */
-  function draw3DColumn(p0, p1, stress, blend, meshDivs) {
-    const cw = scaledCW();
-    // Right offset (x-axis iso) and depth offset (z-axis iso)
-    const rxNorm = Math.sqrt(ISO_RX*ISO_RX + ISO_RY*ISO_RY);
-    const rx = cw * ISO_RX/rxNorm, ry = cw * ISO_RY/rxNorm;
-
-    // Front face corners (2 columns, left/right)
-    const [ax,ay] = p0;
-    const [bx,by] = p1;
-    // left side
-    const fl = [[ax-rx,ay-ry],[bx-rx,by-ry],[bx+rx,by+ry],[ax+rx,ay+ry]];
-
-    const fColor = stressColor(stress, blend > 0.01 ? blend : 1);
-    const frameColor = '#B60000';
-    const finalFill = blend > 0.01 ? fColor : 'rgba(182,0,0,0.08)';
-    const finalStroke = blend > 0.01 ? stressColor(stress*1.1>1?1:stress*1.1, 0.9) : frameColor;
-
-    // Front face fill
+  /* ── Draw one face ── */
+  function drawFace(fc, blend) {
+    const sd = fc.solid, k = shadeK(fc.n), p = fc.pts;
     ctx.beginPath();
-    ctx.moveTo(fl[0][0],fl[0][1]);
-    for(let i=1;i<fl.length;i++) ctx.lineTo(fl[i][0],fl[i][1]);
+    ctx.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < 4; i++) ctx.lineTo(p[i][0], p[i][1]);
     ctx.closePath();
-    ctx.fillStyle = finalFill;
+    const a = fc.alpha;
+    if (blend > 0.01 && fc.along) {
+      // contour along the member: gradient from the start edge to the end edge
+      // along-faces are ordered [end 0, end 0, end 1, end 1]
+      const g0 = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2];
+      const g1 = [(p[2][0] + p[3][0]) / 2, (p[2][1] + p[3][1]) / 2];
+      const gr = ctx.createLinearGradient(g0[0], g0[1], g1[0], g1[1]);
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4;
+        gr.addColorStop(t, rgba(mix(sd.base, stressRGB(sd.s(t)), blend), k, a));
+      }
+      ctx.fillStyle = gr;
+    } else {
+      const c = blend > 0.01 ? mix(sd.base, stressRGB(sd.s(fc.capT)), blend) : sd.base;
+      ctx.fillStyle = rgba(c, k, a);
+    }
     ctx.fill();
-
-    // Mesh lines on front face
-    if (meshDivs > 0) {
-      ctx.strokeStyle = blend > 0.01
-        ? `rgba(0,0,0,${0.12 + blend*0.10})`
-        : `rgba(182,0,0,0.25)`;
-      ctx.lineWidth = 0.6;
-      for (let d = 1; d < meshDivs; d++) {
-        const t = d / meshDivs;
-        const mx0 = fl[0][0] + t*(fl[3][0]-fl[0][0]);
-        const my0 = fl[0][1] + t*(fl[3][1]-fl[0][1]);
-        const mx1 = fl[1][0] + t*(fl[2][0]-fl[1][0]);
-        const my1 = fl[1][1] + t*(fl[2][1]-fl[1][1]);
-        ctx.beginPath(); ctx.moveTo(mx0,my0); ctx.lineTo(mx1,my1); ctx.stroke();
-      }
-      // Horizontal grid (floor divisions)
-      for (let d = 1; d < 3; d++) {
-        const t = d/3;
-        const mx0 = fl[0][0]+t*(fl[1][0]-fl[0][0]), my0=fl[0][1]+t*(fl[1][1]-fl[0][1]);
-        const mx1 = fl[3][0]+t*(fl[2][0]-fl[3][0]), my1=fl[3][1]+t*(fl[2][1]-fl[3][1]);
-        ctx.beginPath(); ctx.moveTo(mx0,my0); ctx.lineTo(mx1,my1); ctx.stroke();
-      }
-    }
-
-    // Outline
-    ctx.strokeStyle = finalStroke;
-    ctx.lineWidth = blend > 0.5 ? 0.8 : 1.6;
-    ctx.beginPath();
-    ctx.moveTo(fl[0][0],fl[0][1]);
-    for(let i=1;i<fl.length;i++) ctx.lineTo(fl[i][0],fl[i][1]);
-    ctx.closePath();
+    // crisp edges; FEM mesh lines on long faces while contours show
+    const isSlab = sd.kind === 'slab';
+    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = isSlab ? 'rgba(17,17,16,' + (0.10 * a / 0.42) + ')' : 'rgba(17,17,16,0.22)';
     ctx.stroke();
-  }
-
-  /* Draw a thick 3-D beam with mesh */
-  function draw3DBeam(p0, p1, isXdir, stress, blend, meshDivs) {
-    const bh = scaledBH();
-    // Top face: p0→p1, offset down by bh in screen y
-    const topL = [p0[0], p0[1]];
-    const topR = [p1[0], p1[1]];
-    const botR = [p1[0], p1[1]+bh*2];
-    const botL = [p0[0], p0[1]+bh*2];
-
-    const fColor = stressColor(stress, blend > 0.01 ? blend : 1);
-    const frameColor = '#B60000';
-    const finalFill = blend > 0.01 ? fColor : 'rgba(182,0,0,0.08)';
-    const finalStroke = blend > 0.01 ? stressColor(Math.min(1,stress*1.05), 0.85) : frameColor;
-
-    ctx.beginPath();
-    ctx.moveTo(topL[0],topL[1]);
-    ctx.lineTo(topR[0],topR[1]);
-    ctx.lineTo(botR[0],botR[1]);
-    ctx.lineTo(botL[0],botL[1]);
-    ctx.closePath();
-    ctx.fillStyle = finalFill;
-    ctx.fill();
-
-    // Mesh lines
-    if (meshDivs > 0) {
-      ctx.strokeStyle = blend > 0.01
-        ? `rgba(0,0,0,${0.10 + blend*0.12})`
-        : `rgba(182,0,0,0.25)`;
-      ctx.lineWidth = 0.6;
-      for (let d = 1; d < meshDivs; d++) {
-        const t = d/meshDivs;
-        const mx0 = topL[0]+t*(topR[0]-topL[0]), my0=topL[1]+t*(topR[1]-topL[1]);
-        const mx1 = botL[0]+t*(botR[0]-botL[0]), my1=botL[1]+t*(botR[1]-botL[1]);
-        ctx.beginPath(); ctx.moveTo(mx0,my0); ctx.lineTo(mx1,my1); ctx.stroke();
-      }
-    }
-
-    ctx.strokeStyle = finalStroke;
-    ctx.lineWidth = blend > 0.5 ? 0.8 : 1.5;
-    ctx.beginPath();
-    ctx.moveTo(topL[0],topL[1]);
-    ctx.lineTo(topR[0],topR[1]);
-    ctx.lineTo(botR[0],botR[1]);
-    ctx.lineTo(botL[0],botL[1]);
-    ctx.closePath();
-    ctx.stroke();
-  }
-
-  /* ═══════════════════════════════════════════
-     ANIMATION STATE
-  ═══════════════════════════════════════════ */
-  // Phases: 0=build wireframe  1=hold frame  2=fade→FEM  3=hold FEM  4=fade→frame
-  const PHASE_DUR  = [3.0, 1.2, 1.8, 2.8, 1.8];
-  const PHASE_LBLS = ['3D Structural Frame','3D Structural Frame','FEM Mesh Analysis','Stress Contours','3D Structural Frame'];
-  let phase = 0, phaseT = 0, lastTs = null;
-
-  function lerp(a,b,t){return a+(b-a)*t;}
-  function ease(t){return t<0.5?2*t*t:-1+(4-2*t)*t;}
-  function easeIn(t){return t*t*t;}
-  function easeOut(t){return 1-(1-t)*(1-t)*(1-t);}
-
-  /* ═══════════════════════════════════════════
-     MAIN DRAW
-  ═══════════════════════════════════════════ */
-  function draw(ts) {
-    if (!lastTs) lastTs = ts;
-    const dt = Math.min((ts-lastTs)/1000, 0.05);
-    lastTs = ts;
-    phaseT += dt;
-    if (phaseT >= PHASE_DUR[phase]) {
-      phaseT -= PHASE_DUR[phase];
-      phase = (phase+1) % PHASE_DUR.length;
-      if (label) label.textContent = PHASE_LBLS[phase];
-    }
-    const tNorm = Math.min(phaseT/PHASE_DUR[phase], 1);
-
-    ctx.clearRect(0,0,W,H);
-    ctx.fillStyle = '#f9f8f6';
-    ctx.fillRect(0,0,W,H);
-
-    // blend: 0=wireframe, 1=full FEM stress colours
-    let blend = 0;
-    if (phase===2) blend = ease(tNorm);
-    else if (phase===3) blend = 1;
-    else if (phase===4) blend = 1-ease(tNorm);
-
-    // build progress 0→1 during phase 0
-    let buildP = 1;
-    if (phase===0) buildP = easeOut(tNorm);
-
-    // Mesh density: hidden in wireframe, visible in FEM
-    const meshDivs = blend > 0.05 ? 3 : (blend > 0 ? 2 : 0);
-
-    /* ── Total element count for build-in sequencing ── */
-    const totalCols  = (BAYS_X+1)*(BAYS_Z+1)*FLOORS;
-    const totalBeamX = BAYS_X*(BAYS_Z+1)*FLOORS;
-    const totalBeamZ = (BAYS_X+1)*BAYS_Z*FLOORS;
-    const totalEl    = totalCols + totalBeamX + totalBeamZ;
-
-    /* ── Painter's sort: draw back→front ──
-       In iso, back = large iz + small ix  → sort draw order           */
-    const drawCmds = [];
-
-    let elCount = 0;
-
-    /* Columns */
-    for (let iz = 0; iz <= BAYS_Z; iz++) {
-      for (let ix = 0; ix <= BAYS_X; ix++) {
-        for (let iy = 0; iy < FLOORS; iy++) {
-          elCount++;
-          const elFrac = elCount / totalEl;
-          if (buildP < (elFrac - 1/totalEl)) continue;
-          const segP = Math.min(1, (buildP - (elFrac-1/totalEl))*totalEl);
-
-          const p0 = nPos(ix,iy,iz);
-          const p1full = nPos(ix,iy+1,iz);
-          // Partial build: interpolate p1
-          const p1 = [
-            p0[0]+(p1full[0]-p0[0])*segP,
-            p0[1]+(p1full[1]-p0[1])*segP,
-          ];
-          const s = memberStress(ix,iy,iz, ix,iy+1,iz);
-          // Sort key: back-to-front
-          const sortKey = (BAYS_Z - iz)*100 + ix;
-          drawCmds.push({ sortKey, type:'col', p0, p1, stress:s, blend, meshDivs });
-        }
-      }
-    }
-
-    /* Beams along X */
-    for (let iz = 0; iz <= BAYS_Z; iz++) {
-      for (let ix = 0; ix < BAYS_X; ix++) {
-        for (let iy = 1; iy <= FLOORS; iy++) {
-          elCount++;
-          const elFrac = elCount/totalEl;
-          if (buildP < (elFrac-1/totalEl)) continue;
-          const segP = Math.min(1,(buildP-(elFrac-1/totalEl))*totalEl);
-
-          const p0 = nPos(ix,iy,iz);
-          const p1full = nPos(ix+1,iy,iz);
-          const p1 = [p0[0]+(p1full[0]-p0[0])*segP, p0[1]+(p1full[1]-p0[1])*segP];
-          const s = memberStress(ix,iy,iz, ix+1,iy,iz);
-          const sortKey = (BAYS_Z-iz)*100 + ix + 0.3;
-          drawCmds.push({ sortKey, type:'beamX', p0, p1, stress:s, blend, meshDivs });
-        }
-      }
-    }
-
-    /* Beams along Z */
-    for (let iz = 0; iz < BAYS_Z; iz++) {
-      for (let ix = 0; ix <= BAYS_X; ix++) {
-        for (let iy = 1; iy <= FLOORS; iy++) {
-          elCount++;
-          const elFrac = elCount/totalEl;
-          if (buildP < (elFrac-1/totalEl)) continue;
-          const segP = Math.min(1,(buildP-(elFrac-1/totalEl))*totalEl);
-
-          const p0 = nPos(ix,iy,iz);
-          const p1full = nPos(ix,iy,iz+1);
-          const p1 = [p0[0]+(p1full[0]-p0[0])*segP, p0[1]+(p1full[1]-p0[1])*segP];
-          const s = memberStress(ix,iy,iz, ix,iy,iz+1);
-          const sortKey = (BAYS_Z-iz)*100 + ix + 0.6;
-          drawCmds.push({ sortKey, type:'beamZ', p0, p1, stress:s, blend, meshDivs });
-        }
-      }
-    }
-
-    // Sort back→front
-    drawCmds.sort((a,b) => b.sortKey - a.sortKey);
-
-    // Execute draw commands
-    for (const cmd of drawCmds) {
-      if (cmd.type==='col')   draw3DColumn(cmd.p0, cmd.p1, cmd.stress, cmd.blend, cmd.meshDivs);
-      if (cmd.type==='beamX') draw3DBeam(cmd.p0, cmd.p1, true,  cmd.stress, cmd.blend, cmd.meshDivs);
-      if (cmd.type==='beamZ') draw3DBeam(cmd.p0, cmd.p1, false, cmd.stress, cmd.blend, cmd.meshDivs);
-    }
-
-    /* ── Ground slab ── */
-    {
-      const c00 = nPos(0,0,0), c10 = nPos(BAYS_X,0,0);
-      const c11 = nPos(BAYS_X,0,BAYS_Z), c01 = nPos(0,0,BAYS_Z);
+    if (blend > 0.05 && fc.along && !isSlab) {
+      ctx.strokeStyle = 'rgba(17,17,16,' + (0.16 * blend) + ')';
+      ctx.lineWidth = 0.5;
       ctx.beginPath();
-      ctx.moveTo(c00[0],c00[1]);
-      ctx.lineTo(c10[0],c10[1]);
-      ctx.lineTo(c11[0],c11[1]);
-      ctx.lineTo(c01[0],c01[1]);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(44,44,42,0.18)';
-      ctx.fill();
-      ctx.strokeStyle = '#2c2c2a';
-      ctx.lineWidth = 2;
+      for (let i = 1; i < 4; i++) {
+        const t = i / 4;
+        ctx.moveTo(p[0][0] + (p[3][0] - p[0][0]) * t, p[0][1] + (p[3][1] - p[0][1]) * t);
+        ctx.lineTo(p[1][0] + (p[2][0] - p[1][0]) * t, p[1][1] + (p[2][1] - p[1][1]) * t);
+      }
       ctx.stroke();
-      // Hatch
-      ctx.strokeStyle = 'rgba(44,44,42,0.35)';
-      ctx.lineWidth = 1;
-      for (let i=1;i<6;i++){
-        const t=i/6;
-        const hx0=c00[0]+t*(c10[0]-c00[0]), hy0=c00[1]+t*(c10[1]-c00[1]);
-        const hx1=c01[0]+t*(c11[0]-c01[0]), hy1=c01[1]+t*(c11[1]-c01[1]);
-        ctx.beginPath(); ctx.moveTo(hx0,hy0); ctx.lineTo(hx1-8,hy1+6); ctx.stroke();
-      }
     }
-
-    /* ── Nodes ── */
-    for (let iy = 0; iy <= FLOORS; iy++) {
-      for (let iz = 0; iz <= BAYS_Z; iz++) {
-        for (let ix = 0; ix <= BAYS_X; ix++) {
-          const [nx,ny] = nPos(ix,iy,iz);
-          const s = nodeStress(ix,iy,iz);
-          const r = lerp(3, 4.5, blend);
-          const col = blend > 0.05 ? stressColor(s) : '#B60000';
-          ctx.beginPath(); ctx.arc(nx,ny,r,0,Math.PI*2);
-          ctx.fillStyle = col; ctx.fill();
-          if (blend < 0.7) {
-            ctx.strokeStyle='rgba(255,255,255,0.75)'; ctx.lineWidth=1.2; ctx.stroke();
-          }
-        }
-      }
-    }
-
-    /* ── Load arrows (frame mode) ── */
-    if (blend < 0.5) {
-      const arrowA = (1 - blend/0.5) * 0.85;
-      ctx.globalAlpha = arrowA;
-      ctx.strokeStyle = '#B60000'; ctx.fillStyle = '#B60000'; ctx.lineWidth=1.8;
-      for (let iz=0; iz<=BAYS_Z; iz++) {
-        for (let ix=0; ix<=BAYS_X; ix++) {
-          const [ax,ay] = nPos(ix,FLOORS,iz);
-          const len=18;
-          ctx.beginPath(); ctx.moveTo(ax,ay-len-4); ctx.lineTo(ax,ay-4); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(ax,ay-4); ctx.lineTo(ax-5,ay-12); ctx.lineTo(ax+5,ay-12);
-          ctx.closePath(); ctx.fill();
-        }
-      }
-      ctx.globalAlpha=1;
-    }
-
-    /* ── Colour legend (FEM mode) ── */
-    if (blend > 0.25) {
-      const la = Math.min(1,(blend-0.25)/0.4);
-      const lx=W-10, ly0=H*0.25, ly1=H*0.78, lh=ly1-ly0, lw=7;
-      ctx.globalAlpha = la*0.92;
-      const gr = ctx.createLinearGradient(0,ly1,0,ly0);
-      gr.addColorStop(0.00,'rgb(44,95,188)');
-      gr.addColorStop(0.25,'rgb(30,165,210)');
-      gr.addColorStop(0.50,'rgb(50,200,120)');
-      gr.addColorStop(0.72,'rgb(230,130,0)');
-      gr.addColorStop(1.00,'rgb(182,0,0)');
-      ctx.fillStyle=gr; ctx.fillRect(lx,ly0,lw,lh);
-      ctx.strokeStyle='rgba(0,0,0,0.15)'; ctx.lineWidth=0.5;
-      ctx.strokeRect(lx,ly0,lw,lh);
-      ctx.fillStyle='#2c2c2a';
-      ctx.font='600 8px "Barlow Condensed",sans-serif';
-      ctx.textAlign='right';
-      ctx.fillText('HIGH',lx-2,ly0+8);
-      ctx.fillText('LOW', lx-2,ly1+4);
-      ctx.textAlign='left';
-      ctx.globalAlpha=1;
-    }
-
-    /* ── Scan-line during transition ── */
-    if (blend>0.04 && blend<0.96 && (phase===2||phase===4)) {
-      const scanY = H * ease(tNorm);
-      ctx.globalAlpha=0.08;
-      ctx.fillStyle='#B60000';
-      ctx.fillRect(0,scanY-1,W,3);
-      ctx.globalAlpha=1;
-    }
-
-    requestAnimationFrame(draw);
   }
 
-  requestAnimationFrame(draw);
+  /* ── Ground: site grid + soft shadow ── */
+  function drawGround() {
+    ctx.save();
+    const m = 3.5;
+    const quad = [[-m, 0, -m], [LX + m, 0, -m], [LX + m, 0, LZ + m], [-m, 0, LZ + m]].map(q => proj(view(q[0], q[1], q[2])));
+    ctx.beginPath(); quad.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
+    const g = ctx.createRadialGradient(W / 2, H * 0.78, 10, W / 2, H * 0.78, W * 0.55);
+    g.addColorStop(0, 'rgba(17,17,16,0.07)'); g.addColorStop(1, 'rgba(17,17,16,0)');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(182,0,0,0.10)'; ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    for (let x = -m; x <= LX + m + 0.01; x += 3) {
+      const a = proj(view(x, 0, -m)), b = proj(view(x, 0, LZ + m)); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    }
+    for (let z = -m; z <= LZ + m + 0.01; z += 3) {
+      const a = proj(view(-m, 0, z)), b = proj(view(LX + m, 0, z)); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    }
+    ctx.stroke();
+    // building shadow, cast away from the light
+    const sh = [[0, 0, 0], [LX, 0, 0], [LX, 0, LZ], [0, 0, LZ]].map(q => proj(view(q[0] + 2.2, q[1], q[2] + 1.6)));
+    ctx.beginPath(); sh.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
+    ctx.shadowColor = 'rgba(17,17,16,0.28)'; ctx.shadowBlur = 28 * DPR;
+    ctx.fillStyle = 'rgba(17,17,16,0.10)'; ctx.fill();
+    ctx.restore();
+  }
+
+  /* ── Gravity load arrows on the roof ── */
+  function drawLoads(alpha) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#B60000'; ctx.fillStyle = '#B60000'; ctx.lineWidth = 1.6;
+    for (let iz = 0; iz <= BZ; iz++) for (let ix = 0; ix <= BX; ix++) {
+      const x = ix * SX, z = iz * SZ;
+      const a = proj(view(x + dx(HT), HT + 3.0, z)), b = proj(view(x + dx(HT), HT + 0.35, z));
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1] - 5); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] - 4, b[1] - 8); ctx.lineTo(b[0] + 4, b[1] - 8); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* ── Contour legend ── */
+  function drawLegend(alpha) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const lw = 8, lx = W - lw - 6, y0 = H * 0.22, y1 = H * 0.74;
+    const g = ctx.createLinearGradient(0, y1, 0, y0);
+    STOPS.forEach(s => g.addColorStop(s[0], 'rgb(' + s[1].join(',') + ')'));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(lx, y0, lw, y1 - y0, 4); else ctx.rect(lx, y0, lw, y1 - y0);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(17,17,16,0.18)'; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.fillStyle = '#2c2c2a';
+    ctx.font = '600 9px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('HIGH', lx - 4, y0 + 8);
+    ctx.fillText('LOW', lx - 4, y1);
+    ctx.save();
+    ctx.translate(lx - 6, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(44,44,42,0.7)';
+    ctx.fillText('STRESS', 0, 0);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  /* ── Animation phases ── */
+  const PH = [
+    { d: 4.2, lbl: '3D Structural Model' },
+    { d: 2.6, lbl: 'Gravity Loads' },
+    { d: 1.6, lbl: 'Stress Contours' },
+    { d: 4.4, lbl: 'Stress Contours · Deformed Shape' },
+    { d: 1.6, lbl: '3D Structural Model' }
+  ];
+  let phase = 0, phaseT = 0, last = null, clock = 0, running = true;
+  const ease = t => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+  if (label) label.textContent = PH[0].lbl;
+
+  // pointer nudges the camera
+  canvas.parentElement.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return;
+    const r = canvas.getBoundingClientRect();
+    canvas._ty = ((e.clientX - r.left) / r.width - 0.5) * 0.7;
+    canvas._tp = ((e.clientY - r.top) / r.height - 0.5) * 0.25;
+  });
+  canvas.parentElement.addEventListener('pointerleave', () => { canvas._ty = 0; canvas._tp = 0; });
+
+  // only animate while visible
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => {
+      const was = running; running = e.isIntersecting;
+      if (running && !was) { last = null; requestAnimationFrame(frame); }
+    })).observe(canvas);
+  }
+
+  const faces = [];
+  function frame(ts) {
+    if (!running) return;
+    if (last === null) last = ts;
+    const dt = Math.min((ts - last) / 1000, 0.05); last = ts;
+    clock += dt; phaseT += dt;
+    if (phaseT >= PH[phase].d) {
+      phaseT -= PH[phase].d;
+      phase = phase === PH.length - 1 ? 1 : phase + 1;    // build once, then loop
+      if (label) label.textContent = PH[phase].lbl;
+    }
+    const u = Math.min(phaseT / PH[phase].d, 1);
+
+    let blend = 0;
+    if (phase === 2) blend = ease(u); else if (phase === 3) blend = 1; else if (phase === 4) blend = 1 - ease(u);
+    curBlend = blend;
+    const g = phase === 0 ? ease(u) * (FL + 1.0) : FL + 2;   // build stage
+    swayAmp = (phase === 3 && !reduceMotion) ? 0.55 * Math.sin(Math.PI * u) * Math.sin(clock * 2.4) : 0;
+
+    yawT += ((canvas._ty || 0) - yawT) * 0.06;
+    pitchT += ((canvas._tp || 0) - pitchT) * 0.06;
+    setCamera(clock);
+
+    ctx.clearRect(0, 0, W, H);
+    drawGround();
+
+    faces.length = 0;
+    for (const sd of solids) solidFaces(sd, g, faces);
+    faces.sort((a, b) => b.depth - a.depth);              // far → near
+    for (const fc of faces) drawFace(fc, blend);
+
+    const loadA = phase === 1 ? Math.min(1, u * 3) * (u > 0.8 ? (1 - u) * 5 : 1) : 0;
+    drawLoads(loadA * 0.9);
+    drawLegend(clamp((blend - 0.2) / 0.5, 0, 1) * 0.95);
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 })();
 
 // ── Hamburger Menu ──
