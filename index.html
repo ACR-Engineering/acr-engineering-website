@@ -1398,6 +1398,42 @@
 
 
 
+  /* ── Background style switch (hero, bottom right) ── */
+  .bg-switch {
+    position: absolute;
+    right: 3rem; bottom: 2.1rem;
+    z-index: 3;
+    display: flex; align-items: center; gap: 2px;
+    padding: 4px 4px 4px 12px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.72);
+    -webkit-backdrop-filter: blur(10px) saturate(160%);
+            backdrop-filter: blur(10px) saturate(160%);
+    border: 1px solid rgba(255,255,255,0.9);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,1), 0 6px 18px -6px rgba(17,17,16,0.25);
+  }
+  .bg-switch-label {
+    font-family: var(--font-condensed);
+    font-size: 0.62rem; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--mid-gray);
+    margin-right: 6px;
+  }
+  .bg-switch button {
+    border: 0; background: transparent; cursor: pointer;
+    font-family: var(--font-condensed); font-weight: 600;
+    font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--dark-gray);
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    transition: background 0.2s, color 0.2s;
+  }
+  .bg-switch button:hover { color: var(--red); }
+  .bg-switch button.on { background: var(--red); color: var(--white); box-shadow: 0 2px 8px rgba(182,0,0,0.3); }
+  @media (max-width: 768px) {
+    .bg-switch { right: 1rem; bottom: 1.1rem; padding-left: 4px; }
+    .bg-switch-label { display: none; }
+  }
+
   /* ── Narrow desktop: keep the 6 menu links on one line ── */
   .nav-links a { white-space: nowrap; }
   @media (max-width: 1180px) {
@@ -1810,6 +1846,11 @@
       <a href="#projects" class="btn-primary">View Our Work</a>
       <a href="#contact" class="btn-ghost">Start a Project</a>
     </div>
+  </div>
+  <div class="bg-switch" role="group" aria-label="Background style">
+    <span class="bg-switch-label">Background</span>
+    <button type="button" data-bg="grid" aria-pressed="true" title="Parametric grid">Grid</button>
+    <button type="button" data-bg="contour" aria-pressed="false" title="Parametric stress contours">Contours</button>
   </div>
   <div class="hero-scroll-hint">
     <span class="scroll-line"></span>
@@ -2872,9 +2913,105 @@ canvas.parentElement.addEventListener('mouseleave', () => {
 
 let t = 0;
 
-function draw() {
-  // Grid fully covered by the glass sections: keep the last frame (keeps scrolling smooth)
+// Background style: 'grid' (parametric grid) or 'contour' (parametric stress contours), remembered per visitor
+let bgMode = 'grid';
+try { bgMode = localStorage.getItem('acrBgMode') || 'grid'; } catch (e) {}
+function syncBgButtons() {
+  document.querySelectorAll('[data-bg]').forEach(b => {
+    const on = b.dataset.bg === bgMode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-bg]');
+  if (!b) return;
+  bgMode = b.dataset.bg;
+  try { localStorage.setItem('acrBgMode', bgMode); } catch (err) {}
+  syncBgButtons();
+});
+syncBgButtons();
+
+/* Parametric stress contours: marching squares over a slowly moving stress field.
+   The pointer acts as a point load (a local stress peak). Low = warm grey, mid = gold, high = brand red. */
+const CELL = 26;
+let pointLoad = 0;
+const MS = [[], [3, 0], [0, 1], [3, 1], [1, 2], [3, 0, 1, 2], [0, 2], [3, 2],
+            [3, 2], [0, 2], [0, 1, 2, 3], [1, 2], [3, 1], [0, 1], [3, 0], []];
+function stressField(x, y, tt) {
+  let f = Math.sin(x * 0.0058 + tt * 0.32) + Math.sin(y * 0.0074 - tt * 0.27)
+        + 0.8 * Math.sin((x + y) * 0.0041 + tt * 0.21)
+        + 0.6 * Math.cos(Math.hypot(x - W * 0.62, y - H * 0.42) * 0.009 - tt * 0.5);
+  if (pointLoad > 0.001) {
+    const dx = x - mouse.x, dy = y - mouse.y;
+    f += 2.6 * pointLoad * Math.exp(-(dx * dx + dy * dy) / (2 * 120 * 120));
+  }
+  return f;
+}
+function contourColor(r) {                    // r: 0 low → 1 high
+  const lo = [150, 138, 126], mid = [201, 168, 76], hi = [182, 0, 0];
+  const c = r < 0.5 ? lo.map((v, i) => v + (mid[i] - v) * r * 2) : mid.map((v, i) => v + (hi[i] - v) * (r - 0.5) * 2);
+  return c.map(v => v | 0).join(',');
+}
+function drawContour(tt) {
+  // faint base grid so the contours read as a drawing sheet
+  ctx.lineWidth = 0.5;
+  ctx.strokeStyle = 'rgba(182, 0, 0, 0.06)';
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += W / COLS) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let y = 0; y <= H; y += H / ROWS) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+
+  const cx = Math.ceil(W / CELL) + 1, cy = Math.ceil(H / CELL) + 1;
+  const g = new Float32Array(cx * cy);
+  for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) g[j * cx + i] = stressField(i * CELL, j * CELL, tt);
+  const levels = [];
+  for (let l = -3; l <= 3.01; l += 0.4) levels.push(l);
+  levels.forEach((lv, li) => {
+    const r = li / (levels.length - 1);
+    ctx.lineWidth = r > 0.85 ? 1.6 : 1.2;
+    const fade = W < 768 ? 0.65 : 1;            // softer on phones, where the text sits over the field
+    ctx.strokeStyle = `rgba(${contourColor(r)}, ${((0.30 + Math.abs(r - 0.5) * 0.8) * fade).toFixed(3)})`;
+    ctx.beginPath();
+    for (let j = 0; j < cy - 1; j++) {
+      for (let i = 0; i < cx - 1; i++) {
+        const a0 = g[j * cx + i], a1 = g[j * cx + i + 1], a2 = g[(j + 1) * cx + i + 1], a3 = g[(j + 1) * cx + i];
+        const c = (a0 > lv) | ((a1 > lv) << 1) | ((a2 > lv) << 2) | ((a3 > lv) << 3);
+        if (c === 0 || c === 15) continue;
+        const x = i * CELL, y = j * CELL;
+        const e = [
+          [x + CELL * (lv - a0) / (a1 - a0), y],
+          [x + CELL, y + CELL * (lv - a1) / (a2 - a1)],
+          [x + CELL * (lv - a3) / (a2 - a3), y + CELL],
+          [x, y + CELL * (lv - a0) / (a3 - a0)]
+        ];
+        const segs = MS[c];
+        for (let s = 0; s < segs.length; s += 2) {
+          const p = e[segs[s]], q = e[segs[s + 1]];
+          ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]);
+        }
+      }
+    }
+    ctx.stroke();
+  });
+}
+
+let contourT = 0, lastContour = 0;
+function draw(now) {
+  // Background fully covered by the glass sections: keep the last frame (keeps scrolling smooth)
   if (window.scrollY > H * 1.1) { requestAnimationFrame(draw); return; }
+  if (bgMode === 'contour') {
+    now = now || performance.now();
+    if (now - lastContour < 32) { requestAnimationFrame(draw); return; }   // 30 fps is plenty for slow contours
+    const dt = lastContour ? Math.min(0.1, (now - lastContour) / 1000) : 0.033;
+    lastContour = now;
+    contourT += dt;
+    pointLoad += ((mouse.x > -9000 ? 1 : 0) - pointLoad) * Math.min(1, dt * 4);
+    ctx.clearRect(0, 0, W, H);
+    drawContour(contourT);
+    requestAnimationFrame(draw);
+    return;
+  }
   ctx.clearRect(0, 0, W, H);
   t += 0.006;
 
@@ -2914,50 +3051,35 @@ function draw() {
 
   const cols1 = COLS + 1;
 
-  // Draw grid lines
-  ctx.lineWidth = 0.5;
-
-  // Horizontal lines
+  // Grid lines (v2.5: stronger exposure; brighter near the pointer)
+  ctx.lineWidth = 0.75;
   for (let r = 0; r <= ROWS; r++) {
-    ctx.beginPath();
-    for (let c = 0; c <= COLS; c++) {
-      const d = dots[r * cols1 + c];
-      const dx = d.x - mouse.x;
-      const dy = d.y - mouse.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const alpha = 0.06 + Math.min(dist < 200 ? (200 - dist) / 200 * 0.14 : 0, 0.14);
-      ctx.strokeStyle = `rgba(182, 0, 0, ${alpha})`;
-      if (c === 0) ctx.moveTo(d.x, d.y);
-      else ctx.lineTo(d.x, d.y);
+    for (let c = 0; c < COLS; c++) {
+      const a = dots[r * cols1 + c], b = dots[r * cols1 + c + 1];
+      const dist = Math.hypot((a.x + b.x) / 2 - mouse.x, (a.y + b.y) / 2 - mouse.y);
+      const alpha = 0.13 + (dist < 220 ? (220 - dist) / 220 * 0.30 : 0);
+      ctx.strokeStyle = `rgba(182, 0, 0, ${alpha.toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
-    ctx.stroke();
   }
-
-  // Vertical lines
   for (let c = 0; c <= COLS; c++) {
-    ctx.beginPath();
-    for (let r = 0; r <= ROWS; r++) {
-      const d = dots[r * cols1 + c];
-      if (r === 0) ctx.moveTo(d.x, d.y);
-      else ctx.lineTo(d.x, d.y);
+    for (let r = 0; r < ROWS; r++) {
+      const a = dots[r * cols1 + c], b = dots[(r + 1) * cols1 + c];
+      const dist = Math.hypot((a.x + b.x) / 2 - mouse.x, (a.y + b.y) / 2 - mouse.y);
+      const alpha = 0.13 + (dist < 220 ? (220 - dist) / 220 * 0.30 : 0);
+      ctx.strokeStyle = `rgba(182, 0, 0, ${alpha.toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(182, 0, 0, 0.06)';
-    ctx.stroke();
   }
 
-  // Draw intersection dots
+  // Joints: a faint dot at every intersection, larger and stronger near the pointer
   dots.forEach(d => {
-    const dx = d.x - mouse.x;
-    const dy = d.y - mouse.y;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist < 200) {
-      const alpha = (200 - dist) / 200 * 0.5;
-      const size = 1 + (200 - dist) / 200 * 2.5;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, size, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(182, 0, 0, ${alpha})`;
-      ctx.fill();
-    }
+    const dist = Math.hypot(d.x - mouse.x, d.y - mouse.y);
+    const k = dist < 220 ? (220 - dist) / 220 : 0;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, 1.2 + k * 2.8, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(182, 0, 0, ${(0.20 + k * 0.6).toFixed(3)})`;
+    ctx.fill();
   });
 
   requestAnimationFrame(draw);
